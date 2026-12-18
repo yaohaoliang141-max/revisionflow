@@ -10,7 +10,7 @@ import type { FeedbackSource } from "@/lib/types";
 const source = (id: string): FeedbackSource => ({
   id,
   name: id,
-  channel: "Email",
+  channel: "邮件",
   author: "",
   authorRole: "",
   date: "",

@@ -11,6 +11,13 @@ export default [
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "playwright-report/**", ".npm-cache/**"],
+    ignores: [
+      ".next/**",
+      "node_modules/**",
+      "playwright-report/**",
+      ".npm-cache/**",
+      "dist/**",
+      "test-results/**",
+    ],
   },
 ];

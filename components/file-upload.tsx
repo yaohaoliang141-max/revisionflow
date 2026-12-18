@@ -23,7 +23,7 @@ export function FileUpload({
 
     const files = Array.from(fileList);
     if (count + files.length > MAX_FILES) {
-      onError(`You can upload up to ${MAX_FILES} files in total.`);
+      onError(`最多只能有 ${MAX_FILES} 条反馈来源。`);
       return;
     }
 
@@ -31,12 +31,12 @@ export function FileUpload({
       const parsedFiles = await Promise.all(
         files.map(async (file) => {
           if (file.size > MAX_FILE_BYTES) {
-            throw new Error(`${file.name} exceeds the 5 MB file limit.`);
+            throw new Error(`${file.name} 超过 5 MB 的单文件上限。`);
           }
 
           return {
             name: file.name,
-            channel: "Document" as const,
+            channel: "文档" as const,
             author: "",
             authorRole: "",
             date: "",
@@ -46,11 +46,9 @@ export function FileUpload({
       );
 
       onAdd(parsedFiles);
-      setUploadMessage(
-        `${parsedFiles.length} ${parsedFiles.length === 1 ? "file" : "files"} added and ready to edit.`,
-      );
+      setUploadMessage(`已添加 ${parsedFiles.length} 个文件，可以继续编辑。`);
     } catch (error) {
-      onError(error instanceof Error ? error.message : "A file could not be parsed.");
+      onError(error instanceof Error ? error.message : "有文件无法解析。");
     }
   }
 
@@ -69,8 +67,8 @@ export function FileUpload({
       }}
     >
       <Upload size={19} aria-hidden="true" />
-      <strong>Drop feedback files here</strong>
-      <div className="note">TXT, MD, CSV or DOCX · up to 5 MB each · 10 files maximum</div>
+      <strong>把反馈文件拖到这里</strong>
+      <div className="note">支持 TXT、MD、CSV、DOCX · 单个不超过 5 MB · 最多 10 个</div>
       <label className="btn small">
         <input
           type="file"
@@ -78,7 +76,7 @@ export function FileUpload({
           accept=".txt,.md,.csv,.docx"
           onChange={(event) => void handleFiles(event.target.files)}
         />
-        Choose files
+        选择文件
       </label>
       <p className="confirmation" role="status" aria-live="polite">
         {uploadMessage}
