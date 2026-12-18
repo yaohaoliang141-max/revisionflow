@@ -1,16 +1,6 @@
 "use client";
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
-import type { Channel, FeedbackSource } from "@/lib/types";
-const channels: Channel[] = [
-  "Email",
-  "Meeting Notes",
-  "Slack",
-  "Discord",
-  "Client Call",
-  "Frame.io",
-  "Document",
-  "Other",
-];
+import { CHANNELS, type FeedbackSource } from "@/lib/types";
 export function FeedbackSourceCard({
   source,
   onChange,
@@ -35,7 +25,7 @@ export function FeedbackSourceCard({
           <button
             className="btn small"
             disabled={first}
-            aria-label={`Move ${source.id} up`}
+            aria-label={`上移 ${source.id}`}
             onClick={() => onMove(-1)}
           >
             <ChevronUp size={14} />
@@ -43,45 +33,41 @@ export function FeedbackSourceCard({
           <button
             className="btn small"
             disabled={last}
-            aria-label={`Move ${source.id} down`}
+            aria-label={`下移 ${source.id}`}
             onClick={() => onMove(1)}
           >
             <ChevronDown size={14} />
           </button>
-          <button
-            className="btn small danger"
-            aria-label={`Delete ${source.id}`}
-            onClick={onRemove}
-          >
+          <button className="btn small danger" aria-label={`删除 ${source.id}`} onClick={onRemove}>
             <Trash2 size={14} />
           </button>
         </div>
       </div>
       <div className="grid">
         <div className="field">
-          <label htmlFor={`${source.id}-name`}>Source name</label>
+          <label htmlFor={`${source.id}-name`}>来源名称</label>
           <input
             id={`${source.id}-name`}
             className="input"
             value={source.name}
             onChange={(e) => set("name", e.target.value)}
-            placeholder="e.g. Design review email"
+            placeholder="例如：设计评审邮件"
           />
         </div>
         <div className="field">
-          <label htmlFor={`${source.id}-channel`}>Channel</label>
+          <label htmlFor={`${source.id}-channel`}>渠道</label>
           <select
             id={`${source.id}-channel`}
             value={source.channel}
             onChange={(e) => set("channel", e.target.value)}
           >
-            {channels.map((x) => (
+            {CHANNELS.map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </div>
         <div className="field">
-          <label htmlFor={`${source.id}-author`}>Author</label>
+          <label htmlFor={`${source.id}-author`}>提出人</label>
           <input
             id={`${source.id}-author`}
             className="input"
@@ -90,7 +76,7 @@ export function FeedbackSourceCard({
           />
         </div>
         <div className="field">
-          <label htmlFor={`${source.id}-role`}>Author role</label>
+          <label htmlFor={`${source.id}-role`}>提出人角色</label>
           <input
             id={`${source.id}-role`}
             className="input"
@@ -100,7 +86,7 @@ export function FeedbackSourceCard({
         </div>
       </div>
       <div className="field">
-        <label htmlFor={`${source.id}-date`}>Date</label>
+        <label htmlFor={`${source.id}-date`}>日期</label>
         <input
           id={`${source.id}-date`}
           className="input"
@@ -110,12 +96,12 @@ export function FeedbackSourceCard({
         />
       </div>
       <div className="field" style={{ marginBottom: 0 }}>
-        <label htmlFor={`${source.id}-text`}>Feedback text</label>
+        <label htmlFor={`${source.id}-text`}>反馈内容</label>
         <textarea
           id={`${source.id}-text`}
           value={source.text}
           onChange={(e) => set("text", e.target.value)}
-          placeholder="Paste client feedback here…"
+          placeholder="把客户反馈粘贴到这里…"
         />
       </div>
     </article>

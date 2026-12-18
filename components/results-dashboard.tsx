@@ -10,17 +10,20 @@ import type {
   Status,
   Usage,
 } from "@/lib/types";
-import { fullReportMarkdown, revisionPlanCsv } from "@/lib/exports";
+import {
+  evidenceLabel,
+  fullReportMarkdown,
+  PRIORITY_LABEL,
+  revisionPlanCsv,
+  STATUS_LABEL,
+  URGENCY_LABEL,
+} from "@/lib/exports";
+import { computeSummaryCounts, UNASSIGNED, type VerificationReport } from "@/lib/verify";
 import { SourceViewer } from "./source-viewer";
 
-const tabs = [
-  "Revision Plan",
-  "Duplicates",
-  "Contradictions",
-  "Clarification Questions",
-  "Summary",
-  "Client Reply",
-] as const;
+export type Verification = Omit<VerificationReport, "result">;
+
+const tabs = ["修改计划", "重复意见", "矛盾意见", "待澄清问题", "摘要", "客户回复"] as const;
 type Tab = (typeof tabs)[number];
 
 function download(text: string, name: string, type: string) {
@@ -38,19 +41,21 @@ async function copyText(text: string) {
 
 export function ResultsDashboard({
   initial,
+  verification,
   project,
   sources,
   model,
   usage,
 }: {
   initial: AnalysisResult;
+  verification?: Verification;
   project: ProjectContext;
   sources: FeedbackSource[];
   model: string;
   usage?: Usage;
 }) {
   const [result, setResult] = useState(initial);
-  const [tab, setTab] = useState<Tab>("Revision Plan");
+  const [tab, setTab] = useState<Tab>("修改计划");
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -69,6 +74,7 @@ export function ResultsDashboard({
     [result, search, priorityFilter, statusFilter],
   );
   const activeSource = sources.find((source) => source.id === selectedSource);
+  const counts = computeSummaryCounts(result);
 
   function updateItem(id: string, change: Partial<AnalysisResult["revision_items"][number]>) {
     setResult((current) => ({
@@ -86,15 +92,15 @@ export function ResultsDashboard({
 
   function exportWithConfirmation(text: string, name: string, type: string) {
     download(text, name, type);
-    setConfirmation(`${name} downloaded.`);
+    setConfirmation(`已下载 ${name}。`);
   }
 
   return (
-    <section className="panel report-enter" aria-label="Revision report">
+    <section className="panel report-enter" aria-label="修改计划报告">
       <div className="panel-head">
         <div>
-          <span className="step">STEP 3</span>
-          <h2>Revision Report</h2>
+          <span className="step">第 3 步</span>
+          <h2>修改计划报告</h2>
         </div>
         <span className="muted">{result.meta.project_name}</span>
       </div>
@@ -104,54 +110,80 @@ export function ResultsDashboard({
         </p>
         {usage && (
           <div className="note usage">
-            Model: {model} · Prompt: {usage.prompt_tokens ?? "—"} · Completion:{" "}
-            {usage.completion_tokens ?? "—"} · Total: {usage.total_tokens ?? "—"}
-            {usage.cost !== undefined ? ` · Cost: $${usage.cost}` : ""}
+            模型：{model} · 输入 {usage.prompt_tokens ?? "—"} · 输出{" "}
+            {usage.completion_tokens ?? "—"} · 合计 {usage.total_tokens ?? "—"} tokens
+            {usage.cost !== undefined ? ` · 费用 $${usage.cost}` : ""}
           </div>
+        )}
+        {verification && (
+          <div
+            className={`verify-banner ${verification.stats.unverified_items ? "warn" : "ok"}`}
+            role="status"
+          >
+            <b>
+              证据核验：{verification.stats.verified_items} / {verification.stats.items}{" "}
+              项任务的证据已在原文中逐字找到
+            </b>
+            {verification.stats.unverified_items > 0 && (
+              <span>
+                {" "}
+                · {verification.stats.unverified_items}{" "}
+                项未核验，已转为"待澄清"，请点开来源人工确认。
+              </span>
+            )}
+          </div>
+        )}
+        {result.meta.warnings.length > 0 && (
+          <ul className="warnings">
+            {result.meta.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
         )}
         <div className="export-row">
           <button
             className="btn small"
             onClick={() =>
-              exportWithConfirmation(revisionPlanCsv(result), "revision-plan.csv", "text/csv")
+              exportWithConfirmation(
+                revisionPlanCsv(result),
+                "修改计划.csv",
+                "text/csv;charset=utf-8",
+              )
             }
           >
-            <FileSpreadsheet size={14} /> Export CSV
+            <FileSpreadsheet size={14} /> 导出 CSV
           </button>
           <button
             className="btn small"
             onClick={() =>
               exportWithConfirmation(
                 fullReportMarkdown(project, result, model),
-                "revisionflow-report.md",
+                "修改计划报告.md",
                 "text/markdown",
               )
             }
           >
-            <Download size={14} /> Export Markdown
+            <Download size={14} /> 导出 Markdown
           </button>
           <button
             className="btn small"
             onClick={() =>
               exportWithConfirmation(
                 JSON.stringify(result, null, 2),
-                "revisionflow-result.json",
+                "修改计划.json",
                 "application/json",
               )
             }
           >
-            <FileJson size={14} /> Export JSON
+            <FileJson size={14} /> 导出 JSON
           </button>
           <button
             className="btn small"
             onClick={() =>
-              void copyWithConfirmation(
-                result.revision_summary.executive_summary,
-                "Revision summary copied.",
-              )
+              void copyWithConfirmation(result.revision_summary.executive_summary, "已复制摘要。")
             }
           >
-            Copy summary
+            复制摘要
           </button>
         </div>
         <div className="tabs" role="tablist">
@@ -168,38 +200,42 @@ export function ResultsDashboard({
           ))}
         </div>
         <div className="tab-panel">
-          {tab === "Revision Plan" && (
+          {tab === "修改计划" && (
             <>
               <div className="toolbar">
                 <div className="search-field">
                   <Search size={14} aria-hidden="true" />
                   <input
                     className="input"
-                    aria-label="Search revision items"
-                    placeholder="Search"
+                    aria-label="搜索修改任务"
+                    placeholder="搜索"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </div>
                 <select
-                  aria-label="Filter by priority"
+                  aria-label="按优先级筛选"
                   value={priorityFilter}
                   onChange={(event) => setPriorityFilter(event.target.value)}
                 >
-                  <option value="">All priorities</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
+                  <option value="">全部优先级</option>
+                  {(["high", "medium", "low"] as const).map((p) => (
+                    <option key={p} value={p}>
+                      {PRIORITY_LABEL[p]}
+                    </option>
+                  ))}
                 </select>
                 <select
-                  aria-label="Filter by status"
+                  aria-label="按状态筛选"
                   value={statusFilter}
                   onChange={(event) => setStatusFilter(event.target.value)}
                 >
-                  <option value="">All statuses</option>
-                  <option value="confirmed">Confirmed</option>
-                  <option value="needs_clarification">Needs clarification</option>
-                  <option value="blocked">Blocked</option>
+                  <option value="">全部状态</option>
+                  {(["confirmed", "needs_clarification", "blocked"] as const).map((x) => (
+                    <option key={x} value={x}>
+                      {STATUS_LABEL[x]}
+                    </option>
+                  ))}
                 </select>
                 <button
                   className="btn small"
@@ -209,13 +245,18 @@ export function ResultsDashboard({
                       revision_items: [
                         ...current.revision_items,
                         {
-                          id: `R${String(current.revision_items.length + 1).padStart(3, "0")}`,
+                          id: `R${String(
+                            Math.max(
+                              0,
+                              ...current.revision_items.map((x) => Number(x.id.slice(1)) || 0),
+                            ) + 1,
+                          ).padStart(3, "0")}`,
                           asset: null,
                           location: null,
-                          requested_change: "New manual task",
+                          requested_change: "新的手动任务",
                           rationale: null,
                           priority: "medium",
-                          owner: "Unassigned",
+                          owner: UNASSIGNED,
                           status: "confirmed",
                           source_refs: [],
                           evidence_quotes: [],
@@ -225,23 +266,24 @@ export function ResultsDashboard({
                     }))
                   }
                 >
-                  <Plus size={14} /> Add task
+                  <Plus size={14} /> 添加任务
                 </button>
               </div>
               <div className="table-wrap">
                 <table className="table">
-                  <caption className="sr-only">Revision plan</caption>
+                  <caption className="sr-only">修改计划</caption>
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>Asset / location</th>
-                      <th>Required change</th>
-                      <th>Priority</th>
-                      <th>Owner</th>
-                      <th>Status</th>
-                      <th>Sources</th>
-                      <th>Confidence</th>
-                      <th>Action</th>
+                      <th>编号</th>
+                      <th>素材 / 位置</th>
+                      <th>修改内容</th>
+                      <th>优先级</th>
+                      <th>负责人</th>
+                      <th>状态</th>
+                      <th>来源</th>
+                      <th>证据</th>
+                      <th>置信度</th>
+                      <th>操作</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -251,7 +293,8 @@ export function ResultsDashboard({
                         <td>
                           <input
                             className="input"
-                            aria-label={`${item.id} asset`}
+                            aria-label={`${item.id} 素材`}
+                            placeholder="素材"
                             value={item.asset ?? ""}
                             onChange={(event) =>
                               updateItem(item.id, { asset: event.target.value || null })
@@ -259,7 +302,8 @@ export function ResultsDashboard({
                           />
                           <input
                             className="input"
-                            aria-label={`${item.id} location`}
+                            aria-label={`${item.id} 位置`}
+                            placeholder="位置"
                             value={item.location ?? ""}
                             onChange={(event) =>
                               updateItem(item.id, { location: event.target.value || null })
@@ -268,7 +312,7 @@ export function ResultsDashboard({
                         </td>
                         <td className="change">
                           <textarea
-                            aria-label={`${item.id} required change`}
+                            aria-label={`${item.id} 修改内容`}
                             value={item.requested_change}
                             onChange={(event) =>
                               updateItem(item.id, { requested_change: event.target.value })
@@ -277,24 +321,26 @@ export function ResultsDashboard({
                         </td>
                         <td>
                           <select
-                            aria-label={`${item.id} priority`}
+                            aria-label={`${item.id} 优先级`}
                             value={item.priority}
                             onChange={(event) =>
                               updateItem(item.id, { priority: event.target.value as Priority })
                             }
                           >
-                            <option value="high">High</option>
-                            <option value="medium">Medium</option>
-                            <option value="low">Low</option>
+                            {(["high", "medium", "low"] as const).map((p) => (
+                              <option key={p} value={p}>
+                                {PRIORITY_LABEL[p]}
+                              </option>
+                            ))}
                           </select>
                         </td>
                         <td>
                           <select
-                            aria-label={`${item.id} owner`}
-                            value={teamNames.includes(item.owner) ? item.owner : "Unassigned"}
+                            aria-label={`${item.id} 负责人`}
+                            value={teamNames.includes(item.owner) ? item.owner : UNASSIGNED}
                             onChange={(event) => updateItem(item.id, { owner: event.target.value })}
                           >
-                            <option>Unassigned</option>
+                            <option>{UNASSIGNED}</option>
                             {teamNames.map((name) => (
                               <option key={name}>{name}</option>
                             ))}
@@ -302,15 +348,17 @@ export function ResultsDashboard({
                         </td>
                         <td>
                           <select
-                            aria-label={`${item.id} status`}
+                            aria-label={`${item.id} 状态`}
                             value={item.status}
                             onChange={(event) =>
                               updateItem(item.id, { status: event.target.value as Status })
                             }
                           >
-                            <option value="confirmed">Confirmed</option>
-                            <option value="needs_clarification">Needs clarification</option>
-                            <option value="blocked">Blocked</option>
+                            {(["confirmed", "needs_clarification", "blocked"] as const).map((x) => (
+                              <option key={x} value={x}>
+                                {STATUS_LABEL[x]}
+                              </option>
+                            ))}
                           </select>
                         </td>
                         <td>
@@ -326,6 +374,18 @@ export function ResultsDashboard({
                               ))
                             : "—"}
                         </td>
+                        <td>
+                          <span
+                            className={`badge ${item.evidence_verified === false ? "badge-bad" : item.evidence_verified ? "badge-ok" : ""}`}
+                            title={
+                              item.evidence_verified === false
+                                ? "证据无法在原文中找到，请点开来源人工核对"
+                                : undefined
+                            }
+                          >
+                            {evidenceLabel(item.evidence_verified)}
+                          </span>
+                        </td>
                         <td>{Math.round(item.confidence * 100)}%</td>
                         <td>
                           <button
@@ -339,7 +399,7 @@ export function ResultsDashboard({
                               }))
                             }
                           >
-                            Delete
+                            删除
                           </button>
                         </td>
                       </tr>
@@ -349,61 +409,67 @@ export function ResultsDashboard({
               </div>
             </>
           )}
-          {tab === "Duplicates" && (
-            <div className="cards">
-              {result.duplicate_groups.map((group) => (
-                <article className="card" key={group.id}>
-                  <span className="eyebrow">{group.id}</span>
-                  <h3>{group.summary}</h3>
-                  <p>{group.explanation}</p>
-                  <p>
-                    {group.source_refs.map((id) => (
-                      <button
-                        className="source-link"
-                        key={id}
-                        onClick={() => setSelectedSource(id)}
-                      >
-                        {id}{" "}
-                      </button>
-                    ))}
-                  </p>
-                </article>
-              ))}
-            </div>
-          )}
-          {tab === "Contradictions" && (
-            <div className="cards">
-              {result.contradictions.map((contradiction) => (
-                <article className="card" key={contradiction.id}>
-                  <span className="eyebrow">{contradiction.id} · CONTRADICTION</span>
-                  <h3>{contradiction.topic}</h3>
-                  {contradiction.statements.map((statement, index) => (
-                    <p key={index}>
-                      <button
-                        className="source-link"
-                        onClick={() => setSelectedSource(statement.source_ref)}
-                      >
-                        {statement.source_ref}
-                      </button>{" "}
-                      — {statement.statement}
+          {tab === "重复意见" &&
+            (result.duplicate_groups.length === 0 ? (
+              <p className="muted">没有发现重复意见。</p>
+            ) : (
+              <div className="cards">
+                {result.duplicate_groups.map((group) => (
+                  <article className="card" key={group.id}>
+                    <span className="eyebrow">{group.id}</span>
+                    <h3>{group.summary}</h3>
+                    <p>{group.explanation}</p>
+                    <p>
+                      {group.source_refs.map((id) => (
+                        <button
+                          className="source-link"
+                          key={id}
+                          onClick={() => setSelectedSource(id)}
+                        >
+                          {id}{" "}
+                        </button>
+                      ))}
                     </p>
-                  ))}
-                  <p>
-                    <b>Why:</b> {contradiction.why_conflicting}
-                  </p>
-                  <p>
-                    <b>Suggested resolution:</b>{" "}
-                    {contradiction.suggested_resolution ?? "No resolution suggested."}
-                  </p>
-                </article>
-              ))}
-            </div>
-          )}
-          {tab === "Clarification Questions" && (
+                  </article>
+                ))}
+              </div>
+            ))}
+          {tab === "矛盾意见" &&
+            (result.contradictions.length === 0 ? (
+              <p className="muted">没有发现矛盾意见。</p>
+            ) : (
+              <div className="cards">
+                {result.contradictions.map((contradiction) => (
+                  <article className="card" key={contradiction.id}>
+                    <span className="eyebrow">{contradiction.id} · 矛盾</span>
+                    <h3>{contradiction.topic}</h3>
+                    {contradiction.statements.map((statement, index) => (
+                      <p key={index}>
+                        <button
+                          className="source-link"
+                          onClick={() => setSelectedSource(statement.source_ref)}
+                        >
+                          {statement.source_ref}
+                        </button>{" "}
+                        — {statement.statement}
+                      </p>
+                    ))}
+                    <p>
+                      <b>原因：</b> {contradiction.why_conflicting}
+                    </p>
+                    <p>
+                      <b>建议处理：</b>
+                      {contradiction.suggested_resolution ?? "暂无建议。"}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            ))}
+          {tab === "待澄清问题" && (
             <div className="cards">
               {(["before_work", "before_delivery", "optional"] as const).map((urgency) => (
                 <div key={urgency}>
-                  <h3 className="urgency-heading">{urgency.replaceAll("_", " ")}</h3>
+                  <h3 className="urgency-heading">{URGENCY_LABEL[urgency]}</h3>
                   {result.clarification_questions
                     .filter((question) => question.urgency === urgency)
                     .map((question) => (
@@ -425,13 +491,10 @@ export function ResultsDashboard({
                         <button
                           className="btn small"
                           onClick={() =>
-                            void copyWithConfirmation(
-                              question.question,
-                              "Clarification question copied.",
-                            )
+                            void copyWithConfirmation(question.question, "已复制问题。")
                           }
                         >
-                          Copy question
+                          复制问题
                         </button>
                       </article>
                     ))}
@@ -439,15 +502,15 @@ export function ResultsDashboard({
               ))}
             </div>
           )}
-          {tab === "Summary" && (
+          {tab === "摘要" && (
             <>
               <div className="meta-grid">
                 {[
-                  [result.revision_items.length, "Total items"],
-                  [result.revision_summary.confirmed_count, "Confirmed"],
-                  [result.revision_summary.needs_clarification_count, "Needs clarification"],
-                  [result.revision_summary.blocked_count, "Blocked"],
-                  [result.revision_summary.contradiction_count, "Contradictions"],
+                  [counts.total, "任务总数"],
+                  [counts.confirmed, "已确认"],
+                  [counts.needs_clarification, "待澄清"],
+                  [counts.blocked, "受阻"],
+                  [counts.contradictions, "矛盾"],
                 ].map(([value, label]) => (
                   <div className="metric" key={String(label)}>
                     <b>{value}</b>
@@ -456,9 +519,9 @@ export function ResultsDashboard({
                 ))}
               </div>
               <article className="card">
-                <h3>Executive summary</h3>
+                <h3>摘要</h3>
                 <p>{result.revision_summary.executive_summary}</p>
-                <h3>Recommended next actions</h3>
+                <h3>建议下一步</h3>
                 <ul>
                   {result.revision_summary.next_actions.map((action) => (
                     <li key={action}>{action}</li>
@@ -467,10 +530,10 @@ export function ResultsDashboard({
               </article>
             </>
           )}
-          {tab === "Client Reply" && (
+          {tab === "客户回复" && (
             <article className="card">
               <label className="field">
-                <span>Subject</span>
+                <span>邮件主题</span>
                 <input
                   className="input"
                   value={result.client_reply.subject}
@@ -483,7 +546,7 @@ export function ResultsDashboard({
                 />
               </label>
               <label className="field">
-                <span>Email body</span>
+                <span>邮件正文</span>
                 <textarea
                   className="email-body"
                   value={result.client_reply.body}
@@ -498,21 +561,21 @@ export function ResultsDashboard({
               <button
                 className="btn small"
                 onClick={() =>
-                  void copyWithConfirmation(result.client_reply.subject, "Email subject copied.")
+                  void copyWithConfirmation(result.client_reply.subject, "已复制邮件主题。")
                 }
               >
-                Copy subject
+                复制主题
               </button>{" "}
               <button
                 className="btn small"
                 onClick={() =>
                   void copyWithConfirmation(
                     `${result.client_reply.subject}\n\n${result.client_reply.body}`,
-                    "Client email copied.",
+                    "已复制整封邮件。",
                   )
                 }
               >
-                <Mail size={14} /> Copy email
+                <Mail size={14} /> 复制整封邮件
               </button>
             </article>
           )}

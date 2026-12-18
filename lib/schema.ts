@@ -19,8 +19,17 @@ const item = z.object({
   owner: z.string(),
   status: z.enum(["confirmed", "needs_clarification", "blocked"]),
   source_refs: z.array(z.string()).min(1),
-  evidence_quotes: z.array(z.object({ source_ref: z.string(), quote: z.string().max(200) })).min(1),
+  evidence_quotes: z
+    .array(
+      z.object({
+        source_ref: z.string(),
+        quote: z.string().max(200),
+        verified: z.boolean().optional(),
+      }),
+    )
+    .min(1),
   confidence: z.number().min(0).max(1),
+  evidence_verified: z.boolean().optional(),
 });
 export const analysisResultSchema = z.object({
   meta: z.object({
@@ -74,8 +83,9 @@ export const analysisRequestSchema = z.object({
     currentVersion: z.string(),
     team: z.array(z.object({ id: z.string(), name: z.string(), role: z.string() })),
   }),
-  sources: z.array(feedbackSourceSchema).min(1),
-  model: z.string().trim().min(1),
+  sources: z.array(feedbackSourceSchema).min(1).max(50),
+  model: z.string().trim().min(1).max(200),
+  provider: z.enum(["deepseek", "openrouter", "custom"]).default("deepseek"),
 });
 export const analysisJsonSchema = {
   name: "revisionflow_analysis",

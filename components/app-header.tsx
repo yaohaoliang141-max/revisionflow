@@ -8,11 +8,11 @@ export function AppHeader({ onPrivacy }: { onPrivacy: () => void }) {
         <div className="brand">
           Revision<span>Flow</span>
         </div>
-        <span className="tagline">Feedback to focused revision plans.</span>
+        <span className="tagline">客户反馈 → 可追溯的修改计划</span>
       </div>
       <div className="header-actions">
         <button className="btn small" onClick={onPrivacy}>
-          <LockKeyhole size={14} /> Privacy
+          <LockKeyhole size={14} /> 隐私说明
         </button>
         <a
           className="btn small"
